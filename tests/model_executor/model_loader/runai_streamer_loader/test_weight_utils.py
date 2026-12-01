@@ -43,7 +43,7 @@ def test_runai_safetensors_weights_iterator_yields_owned_tensors(tmp_path, monke
     assert actual_tensors.keys() == expected_tensors.keys()
     assert actual_tensors["first"].data_ptr() != actual_tensors["second"].data_ptr()
     for name, expected_tensor in expected_tensors.items():
-        assert torch.equal(actual_tensors[name], expected_tensor)
+        assert torch.equal(actual_tensors[name].cpu(), expected_tensor)
 
 
 class _FakeStreamer:
@@ -71,6 +71,7 @@ class _FakeOwnedStreamer(_FakeStreamer):
 
     def stream_files(self, paths, device, is_distributed, owned=True):
         self.stream_kwargs = {"owned": owned}
+        self.device = device
 
     def get_tensors(self):
         for name, tensor in super().get_tensors():
@@ -98,6 +99,34 @@ def test_runai_safetensors_weights_iterator_streamer_versions(
     assert streamer.stream_kwargs == expected_kwargs
     assert torch.equal(tensors["first"], torch.tensor([1.0, 1.0]))
     assert torch.equal(tensors["second"], torch.tensor([3.0, 3.0]))
+
+
+class _FakePlatform:
+    def __init__(self, cuda_alike):
+        self.cuda_alike = cuda_alike
+
+    def is_cuda_alike(self):
+        return self.cuda_alike
+
+    def current_device(self):
+        return 3
+
+
+@pytest.mark.parametrize("is_distributed", [False, True])
+@pytest.mark.parametrize(
+    ("cuda_alike", "expected_device"), [(True, "cuda:3"), (False, "cpu")]
+)
+def test_runai_safetensors_weights_iterator_streams_to_the_gpu(
+    monkeypatch, is_distributed, cuda_alike, expected_device
+):
+    """One rank streams to its GPU as distributed ranks do, and to host otherwise."""
+    streamer = _FakeOwnedStreamer()
+    monkeypatch.setattr(weight_utils, "SafetensorsStreamer", lambda: streamer)
+    monkeypatch.setattr(weight_utils, "current_platform", _FakePlatform(cuda_alike))
+
+    list(runai_safetensors_weights_iterator(["unused"], False, is_distributed))
+
+    assert streamer.device == expected_device
 
 
 def test_runai_model_loader():

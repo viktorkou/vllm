@@ -1239,10 +1239,12 @@ def runai_safetensors_weights_iterator(
 ) -> Generator[tuple[str, torch.Tensor], None, None]:
     """Iterate over the weights in the model safetensor files."""
     with SafetensorsStreamer() as streamer:
-        is_cuda_alike = current_platform.is_cuda_alike()
+        # Stream to the GPU on one rank too: the streamer copies each tensor to
+        # the device while it reads the next, where a host tensor is copied by
+        # `load_weights` afterwards, one tensor at a time from pageable memory.
         device = (
             f"cuda:{current_platform.current_device()}"
-            if is_distributed and is_cuda_alike
+            if current_platform.is_cuda_alike()
             else "cpu"
         )
 
