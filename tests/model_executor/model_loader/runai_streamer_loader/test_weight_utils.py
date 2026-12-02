@@ -18,15 +18,13 @@ from vllm.model_executor.model_loader.weight_utils import (
 
 
 @pytest.fixture(autouse=True)
-def one_rank(monkeypatch):
-    """These tests call the iterator outside an engine, where no group exists."""
-    monkeypatch.setattr(weight_utils, "get_tensor_model_parallel_world_size", lambda: 1)
+def two_ranks(monkeypatch):
+    """No group exists outside an engine. Two ranks stream to host memory."""
+    monkeypatch.setattr(weight_utils, "get_tensor_model_parallel_world_size", lambda: 2)
 
 
 def test_runai_safetensors_weights_iterator_yields_owned_tensors(tmp_path, monkeypatch):
     monkeypatch.setenv("RUNAI_STREAMER_MEMORY_LIMIT", "0")
-    # To host memory: the streamer clones a tensor out of its own GPU buffers.
-    monkeypatch.setattr(weight_utils.current_platform, "is_cuda_alike", lambda: False)
     weights_file = tmp_path / "model.safetensors"
     expected_tensors = {
         "first": torch.tensor([1.0, 2.0]),
