@@ -1239,9 +1239,6 @@ def runai_safetensors_weights_iterator(
 ) -> Generator[tuple[str, torch.Tensor], None, None]:
     """Iterate over the weights in the model safetensor files."""
     with SafetensorsStreamer() as streamer:
-        # One rank streams to its GPU too. Where the streamer can fill the
-        # device itself it does so while it reads the next tensors; elsewhere
-        # it copies each tensor from host memory, as `load_weights` would.
         # Tensor-parallel ranks without distributed streaming stay on host
         # memory, where `load_weights` copies only the rank's slice to the GPU.
         device = (
