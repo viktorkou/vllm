@@ -1732,7 +1732,7 @@ setup(
         "tensorizer": ["tensorizer==2.12.1"],
         "fastsafetensors": ["fastsafetensors >= 0.3.3"],
         "instanttensor": ["instanttensor >= 0.2.2"],
-        "runai": ["runai-model-streamer[s3,gcs,azure] >= 0.18.0"],
+        "runai": ["runai-model-streamer[s3,gcs,azure] >= 0.17.1"],
         "audio": [
             "av",
             "scipy",
