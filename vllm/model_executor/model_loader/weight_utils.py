@@ -1239,12 +1239,14 @@ def runai_safetensors_weights_iterator(
 ) -> Generator[tuple[str, torch.Tensor], None, None]:
     """Iterate over the weights in the model safetensor files."""
     with SafetensorsStreamer() as streamer:
-        # Stream to the GPU on one rank too: the streamer copies each tensor to
-        # the device while it reads the next, where a host tensor is copied by
-        # `load_weights` afterwards, one tensor at a time from pageable memory.
+        # One rank streams to its GPU too: the streamer copies each tensor to
+        # the device while it reads the next. Tensor-parallel ranks without
+        # distributed streaming stay on host memory, where `load_weights`
+        # copies only the rank's slice of each tensor to the GPU.
         device = (
             f"cuda:{current_platform.current_device()}"
             if current_platform.is_cuda_alike()
+            and (is_distributed or get_tensor_model_parallel_world_size() == 1)
             else "cpu"
         )
 

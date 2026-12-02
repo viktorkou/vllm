@@ -67,7 +67,7 @@ not change `runai_streamer_sharded`.
 
 ## Tunable parameters
 
-On CUDA and ROCm devices the streamer copies each tensor to the GPU while it reads the next, with or without distributed streaming. On other devices it streams to host memory and vLLM copies the tensors to the device.
+On CUDA and ROCm devices the streamer copies each tensor to the GPU while it reads the next, when the model runs on one GPU or with distributed streaming. With tensor parallelism and no distributed streaming, and on other devices, it streams to host memory and vLLM copies the tensors to the device.
 
 You can tune parameters using `--model-loader-extra-config`:
 

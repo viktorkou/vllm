@@ -17,8 +17,16 @@ from vllm.model_executor.model_loader.weight_utils import (
 )
 
 
+@pytest.fixture(autouse=True)
+def one_rank(monkeypatch):
+    """These tests call the iterator outside an engine, where no group exists."""
+    monkeypatch.setattr(weight_utils, "get_tensor_model_parallel_world_size", lambda: 1)
+
+
 def test_runai_safetensors_weights_iterator_yields_owned_tensors(tmp_path, monkeypatch):
     monkeypatch.setenv("RUNAI_STREAMER_MEMORY_LIMIT", "0")
+    # To host memory: the streamer clones a tensor out of its own GPU buffers.
+    monkeypatch.setattr(weight_utils, "current_platform", _FakePlatform(False))
     weights_file = tmp_path / "model.safetensors"
     expected_tensors = {
         "first": torch.tensor([1.0, 2.0]),
@@ -43,7 +51,7 @@ def test_runai_safetensors_weights_iterator_yields_owned_tensors(tmp_path, monke
     assert actual_tensors.keys() == expected_tensors.keys()
     assert actual_tensors["first"].data_ptr() != actual_tensors["second"].data_ptr()
     for name, expected_tensor in expected_tensors.items():
-        assert torch.equal(actual_tensors[name].cpu(), expected_tensor)
+        assert torch.equal(actual_tensors[name], expected_tensor)
 
 
 class _FakeStreamer:
@@ -112,17 +120,27 @@ class _FakePlatform:
         return 3
 
 
-@pytest.mark.parametrize("is_distributed", [False, True])
 @pytest.mark.parametrize(
-    ("cuda_alike", "expected_device"), [(True, "cuda:3"), (False, "cpu")]
+    ("cuda_alike", "is_distributed", "tp_size", "expected_device"),
+    [
+        (True, False, 1, "cuda:3"),
+        (True, True, 1, "cuda:3"),
+        (True, True, 8, "cuda:3"),
+        (True, False, 8, "cpu"),
+        (False, False, 1, "cpu"),
+        (False, True, 8, "cpu"),
+    ],
 )
 def test_runai_safetensors_weights_iterator_streams_to_the_gpu(
-    monkeypatch, is_distributed, cuda_alike, expected_device
+    monkeypatch, cuda_alike, is_distributed, tp_size, expected_device
 ):
-    """One rank streams to its GPU as distributed ranks do, and to host otherwise."""
+    """One rank and distributed ranks stream to their GPU; other loads to host."""
     streamer = _FakeOwnedStreamer()
     monkeypatch.setattr(weight_utils, "SafetensorsStreamer", lambda: streamer)
     monkeypatch.setattr(weight_utils, "current_platform", _FakePlatform(cuda_alike))
+    monkeypatch.setattr(
+        weight_utils, "get_tensor_model_parallel_world_size", lambda: tp_size
+    )
 
     list(runai_safetensors_weights_iterator(["unused"], False, is_distributed))
 
